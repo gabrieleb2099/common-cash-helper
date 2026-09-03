@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Cassa comune</string>
+    <string name="title_activity_main">Cassa comune</string>
+    <string name="package_name">com.vagabondo.cassacomune</string>
+    <string name="custom_url_scheme">com.vagabondo.cassacomune</string>
+</resources>
