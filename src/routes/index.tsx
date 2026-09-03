@@ -1,24 +1,108 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Envelope } from "@/components/cassa/Envelope";
+import {
+  TabCassa,
+  TabPersone,
+  TabRimborsi,
+  TabSpese,
+  TabVersamenti,
+} from "@/components/cassa/tabs";
+import { type State, calc, emptyState, loadState, saveState } from "@/lib/cassa";
+import { cn } from "@/lib/utils";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Cassa comune — spese di gruppo in viaggio" },
+      {
+        name: "description",
+        content:
+          "Gestisci la cassa comune del viaggio: versamenti, spese divise, anticipi e rimborsi, con i saldi di ogni partecipante sempre aggiornati.",
+      },
+      { property: "og:title", content: "Cassa comune — spese di gruppo in viaggio" },
+      {
+        property: "og:description",
+        content:
+          "Versamenti, spese divise, anticipi e rimborsi: la busta del viaggio sempre in pari.",
+      },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
+const TABS = [
+  { key: "cassa", icon: "🧾", label: "Saldi" },
+  { key: "versamenti", icon: "⬇️", label: "Versam." },
+  { key: "spese", icon: "🛒", label: "Spese" },
+  { key: "rimborsi", icon: "⬆️", label: "Rimborsi" },
+  { key: "persone", icon: "👥", label: "Persone" },
+] as const;
+
+type TabKey = (typeof TABS)[number]["key"];
+
 function Index() {
+  const [S, setState] = useState<State>(emptyState);
+  const [hydrated, setHydrated] = useState(false);
+  const [tab, setTab] = useState<TabKey>("cassa");
+
+  useEffect(() => {
+    setState(loadState());
+    setHydrated(true);
+  }, []);
+
+  const setS = (updater: (s: State) => State) =>
+    setState((prev) => {
+      const next = updater(prev);
+      saveState(next);
+      return next;
+    });
+
+  const C = calc(S);
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+    <main className="min-h-screen pb-[92px]">
+      <div className="px-4.5 pb-1.5 pt-4.5">
+        <h1 className="text-[15px] font-bold uppercase tracking-[0.14em] text-heading">
+          Cassa comune
+        </h1>
+      </div>
+
+      <Envelope c={C} />
+
+      <div aria-live="polite">
+        {!hydrated ? null : (
+          <>
+            {tab === "cassa" && <TabCassa C={C} />}
+            {tab === "versamenti" && <TabVersamenti S={S} setS={setS} />}
+            {tab === "spese" && <TabSpese S={S} setS={setS} />}
+            {tab === "rimborsi" && <TabRimborsi S={S} setS={setS} />}
+            {tab === "persone" && <TabPersone S={S} setS={setS} />}
+          </>
+        )}
+      </div>
+
+      <nav className="fixed inset-x-0 bottom-0 flex border-t border-border bg-card px-1 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))]">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => {
+              setTab(t.key);
+              window.scrollTo(0, 0);
+            }}
+            className={cn(
+              "flex-1 rounded-[10px] px-0.5 py-2 text-[11.5px]",
+              tab === t.key
+                ? "bg-accent font-bold text-primary"
+                : "text-muted-foreground",
+            )}
+          >
+            <span className="block text-lg">{t.icon}</span>
+            {t.label}
+          </button>
+        ))}
+      </nav>
+    </main>
   );
 }
