@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import logoAsset from "@/assets/vagabondo-logo.png.asset.json";
 import { Envelope } from "@/components/cassa/Envelope";
 import {
   TabCassa,
