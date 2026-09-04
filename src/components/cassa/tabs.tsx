@@ -429,11 +429,14 @@ export function TabPersone({ S, setS }: Props) {
 
   return (
     <>
-      <Card title="Aggiungi partecipanti">
+      <Card title="Aggiungi persona">
         <Field
-          placeholder="Nomi separati da virgola"
+          placeholder="Nome della persona"
           value={names}
           onChange={(e) => setNames(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") add();
+          }}
         />
         <ActionButton onClick={add}>Aggiungi</ActionButton>
       </Card>
