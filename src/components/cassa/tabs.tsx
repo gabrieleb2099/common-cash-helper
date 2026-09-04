@@ -47,7 +47,8 @@ export function TabCassa({ C }: { C: Calc }) {
             <Who
               name={
                 <>
-                  {p.name} {p.doc && <Chip>Doc</Chip>}
+                  <span className={p.doc ? "font-bold" : ""}>{p.name}</span>{" "}
+                  {p.doc && <Chip>Doc</Chip>}
                 </>
               }
               sub={
