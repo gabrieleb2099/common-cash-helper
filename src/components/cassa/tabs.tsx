@@ -366,14 +366,11 @@ export function TabPersone({ S, setS }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const add = () => {
-    const list = names
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (!list.length) return;
+    const name = names.trim();
+    if (!name) return;
     setS((s) => ({
       ...s,
-      participants: [...s.participants, ...list.map((n) => ({ id: uid(), name: n, doc: false }))],
+      participants: [...s.participants, { id: uid(), name, doc: false }],
     }));
     setNames("");
   };

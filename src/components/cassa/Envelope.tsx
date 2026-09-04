@@ -20,7 +20,7 @@ export function Envelope({ c }: { c: Calc }) {
       />
       <div className="px-4.5 pb-4.5 pt-3.5">
         <div className="text-[11px] uppercase tracking-[0.18em] text-envelope-muted">
-          Contanti in busta
+          Contanti
         </div>
         <div
           className={cn(
