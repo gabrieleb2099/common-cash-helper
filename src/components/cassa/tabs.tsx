@@ -29,6 +29,12 @@ type Props = { S: State; setS: (updater: (s: State) => State) => void };
 const pname = (S: State, id: string | null) =>
   S.participants.find((p) => p.id === id)?.name ?? "?";
 
+/** Nome di un partecipante: in grassetto se è il Doc. */
+const PName = ({ S, id }: { S: State; id: string | null }) => {
+  const p = S.participants.find((x) => x.id === id);
+  return <span className={p?.doc ? "font-bold" : ""}>{p?.name ?? "?"}</span>;
+};
+
 /* ---------- Saldi ---------- */
 export function TabCassa({ C }: { C: Calc }) {
   return (
