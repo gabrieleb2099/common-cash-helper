@@ -218,6 +218,7 @@ export function TabSpese({ S, setS }: Props) {
                       off
                         ? "border-excluded-border bg-excluded text-excluded-foreground line-through"
                         : "border-input bg-card text-secondary-foreground",
+                      p.doc && "font-bold",
                     )}
                   >
                     {p.name}
