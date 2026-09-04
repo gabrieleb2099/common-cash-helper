@@ -130,7 +130,7 @@ export function TabVersamenti({ S, setS }: Props) {
         ) : (
           S.deposits.map((d) => (
             <ListRow key={d.id}>
-              <Who name={pname(S, d.pid)} sub={dshort(d.date)} />
+              <Who name={<PName S={S} id={d.pid} />} sub={dshort(d.date)} />
               <Chip variant={d.type === "bonifico" ? "bank" : "green"}>{d.type}</Chip>
               <Amount value={eur(d.amount)} />
               <DeleteButton
