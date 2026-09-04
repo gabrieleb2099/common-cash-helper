@@ -323,15 +323,15 @@ export function TabRimborsi({ S, setS }: Props) {
         <ActionButton onClick={add}>Registra rimborso</ActionButton>
         <Empty>
           {mode === "busta"
-            ? "Solo contanti presi fisicamente dalla busta. I bonifici ricevuti dal Doc contano già da soli come suo rimborso."
-            : "Passaggio diretto di soldi tra due persone, senza toccare la busta: chi paga scala il suo debito, chi riceve scala il suo credito."}
+            ? "Solo contanti presi fisicamente dalla cassa. I bonifici ricevuti dal Doc contano già da soli come suo rimborso."
+            : "Passaggio diretto di soldi tra due persone, senza toccare la cassa: chi paga scala il suo debito, chi riceve scala il suo credito."}
         </Empty>
       </Card>
       <Card title="Registro">
         {empty && <Empty>Nessun rimborso erogato.</Empty>}
         {S.withdrawals.map((w) => (
           <ListRow key={w.id}>
-            <Who name={pname(S, w.pid)} sub={dshort(w.date) + " · dalla busta"} />
+            <Who name={pname(S, w.pid)} sub={dshort(w.date) + " · dalla cassa"} />
             <Amount value={eur(w.amount)} />
             <DeleteButton
               onClick={() =>
