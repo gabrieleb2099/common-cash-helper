@@ -238,12 +238,27 @@ export function TabSpese({ S, setS }: Props) {
               <Who
                 name={e.desc}
                 sub={
-                  dshort(e.date) +
-                  " · " +
-                  (e.payerId ? "anticipo di " + pname(S, e.payerId) : "contanti cassa") +
-                  (e.excluded.length
-                    ? " · esclusi: " + e.excluded.map((id) => pname(S, id)).join(", ")
-                    : "")
+                  <>
+                    {dshort(e.date)} ·{" "}
+                    {e.payerId ? (
+                      <>
+                        anticipo di <PName S={S} id={e.payerId} />
+                      </>
+                    ) : (
+                      "contanti cassa"
+                    )}
+                    {e.excluded.length > 0 && (
+                      <>
+                        {" · esclusi: "}
+                        {e.excluded.map((id, i) => (
+                          <span key={id}>
+                            {i > 0 && ", "}
+                            <PName S={S} id={id} />
+                          </span>
+                        ))}
+                      </>
+                    )}
+                  </>
                 }
               />
               {e.payerId && <Chip variant="pay">p</Chip>}
