@@ -29,6 +29,12 @@ type Props = { S: State; setS: (updater: (s: State) => State) => void };
 const pname = (S: State, id: string | null) =>
   S.participants.find((p) => p.id === id)?.name ?? "?";
 
+/** Nome di un partecipante: in grassetto se è il Doc. */
+const PName = ({ S, id }: { S: State; id: string | null }) => {
+  const p = S.participants.find((x) => x.id === id);
+  return <span className={p?.doc ? "font-bold" : ""}>{p?.name ?? "?"}</span>;
+};
+
 /* ---------- Saldi ---------- */
 export function TabCassa({ C }: { C: Calc }) {
   return (
@@ -41,7 +47,8 @@ export function TabCassa({ C }: { C: Calc }) {
             <Who
               name={
                 <>
-                  {p.name} {p.doc && <Chip>Doc</Chip>}
+                  <span className={p.doc ? "font-bold" : ""}>{p.name}</span>{" "}
+                  {p.doc && <Chip>Doc</Chip>}
                 </>
               }
               sub={
@@ -123,7 +130,7 @@ export function TabVersamenti({ S, setS }: Props) {
         ) : (
           S.deposits.map((d) => (
             <ListRow key={d.id}>
-              <Who name={pname(S, d.pid)} sub={dshort(d.date)} />
+              <Who name={<PName S={S} id={d.pid} />} sub={dshort(d.date)} />
               <Chip variant={d.type === "bonifico" ? "bank" : "green"}>{d.type}</Chip>
               <Amount value={eur(d.amount)} />
               <DeleteButton
@@ -211,6 +218,7 @@ export function TabSpese({ S, setS }: Props) {
                       off
                         ? "border-excluded-border bg-excluded text-excluded-foreground line-through"
                         : "border-input bg-card text-secondary-foreground",
+                      p.doc && "font-bold",
                     )}
                   >
                     {p.name}
@@ -231,12 +239,27 @@ export function TabSpese({ S, setS }: Props) {
               <Who
                 name={e.desc}
                 sub={
-                  dshort(e.date) +
-                  " · " +
-                  (e.payerId ? "anticipo di " + pname(S, e.payerId) : "contanti cassa") +
-                  (e.excluded.length
-                    ? " · esclusi: " + e.excluded.map((id) => pname(S, id)).join(", ")
-                    : "")
+                  <>
+                    {dshort(e.date)} ·{" "}
+                    {e.payerId ? (
+                      <>
+                        anticipo di <PName S={S} id={e.payerId} />
+                      </>
+                    ) : (
+                      "contanti cassa"
+                    )}
+                    {e.excluded.length > 0 && (
+                      <>
+                        {" · esclusi: "}
+                        {e.excluded.map((id, i) => (
+                          <span key={id}>
+                            {i > 0 && ", "}
+                            <PName S={S} id={id} />
+                          </span>
+                        ))}
+                      </>
+                    )}
+                  </>
                 }
               />
               {e.payerId && <Chip variant="pay">p</Chip>}
@@ -290,7 +313,7 @@ export function TabRimborsi({ S, setS }: Props) {
           value={mode}
           onChange={(v) => setMode(v as "busta" | "diretto")}
           options={[
-            { value: "busta", label: "Dalla busta" },
+            { value: "busta", label: "Dalla cassa" },
             { value: "diretto", label: "Tra partecipanti" },
           ]}
         />
@@ -331,7 +354,7 @@ export function TabRimborsi({ S, setS }: Props) {
         {empty && <Empty>Nessun rimborso erogato.</Empty>}
         {S.withdrawals.map((w) => (
           <ListRow key={w.id}>
-            <Who name={pname(S, w.pid)} sub={dshort(w.date) + " · dalla cassa"} />
+            <Who name={<PName S={S} id={w.pid} />} sub={dshort(w.date) + " · dalla cassa"} />
             <Amount value={eur(w.amount)} />
             <DeleteButton
               onClick={() =>
@@ -343,7 +366,11 @@ export function TabRimborsi({ S, setS }: Props) {
         {S.transfers.map((t) => (
           <ListRow key={t.id}>
             <Who
-              name={pname(S, t.fromId) + " → " + pname(S, t.toId)}
+              name={
+                <>
+                  <PName S={S} id={t.fromId} /> → <PName S={S} id={t.toId} />
+                </>
+              }
               sub={dshort(t.date) + " · diretto"}
             />
             <Chip variant="bank">diretto</Chip>
@@ -446,7 +473,7 @@ export function TabPersone({ S, setS }: Props) {
         ) : (
           S.participants.map((p) => (
             <ListRow key={p.id}>
-              <Who name={p.name} />
+              <Who name={<span className={p.doc ? "font-bold" : ""}>{p.name}</span>} />
               <Chip
                 className={p.doc ? "opacity-100" : "opacity-45"}
                 onClick={() =>
