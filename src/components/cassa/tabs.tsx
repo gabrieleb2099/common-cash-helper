@@ -353,7 +353,7 @@ export function TabRimborsi({ S, setS }: Props) {
         {empty && <Empty>Nessun rimborso erogato.</Empty>}
         {S.withdrawals.map((w) => (
           <ListRow key={w.id}>
-            <Who name={pname(S, w.pid)} sub={dshort(w.date) + " · dalla cassa"} />
+            <Who name={<PName S={S} id={w.pid} />} sub={dshort(w.date) + " · dalla cassa"} />
             <Amount value={eur(w.amount)} />
             <DeleteButton
               onClick={() =>
