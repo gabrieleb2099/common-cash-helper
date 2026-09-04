@@ -313,7 +313,7 @@ export function TabRimborsi({ S, setS }: Props) {
           value={mode}
           onChange={(v) => setMode(v as "busta" | "diretto")}
           options={[
-            { value: "busta", label: "Dalla busta" },
+            { value: "busta", label: "Dalla cassa" },
             { value: "diretto", label: "Tra partecipanti" },
           ]}
         />
