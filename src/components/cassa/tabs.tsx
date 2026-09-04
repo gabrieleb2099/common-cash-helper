@@ -365,7 +365,11 @@ export function TabRimborsi({ S, setS }: Props) {
         {S.transfers.map((t) => (
           <ListRow key={t.id}>
             <Who
-              name={pname(S, t.fromId) + " → " + pname(S, t.toId)}
+              name={
+                <>
+                  <PName S={S} id={t.fromId} /> → <PName S={S} id={t.toId} />
+                </>
+              }
               sub={dshort(t.date) + " · diretto"}
             />
             <Chip variant="bank">diretto</Chip>
