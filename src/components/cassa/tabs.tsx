@@ -472,7 +472,7 @@ export function TabPersone({ S, setS }: Props) {
         ) : (
           S.participants.map((p) => (
             <ListRow key={p.id}>
-              <Who name={p.name} />
+              <Who name={<span className={p.doc ? "font-bold" : ""}>{p.name}</span>} />
               <Chip
                 className={p.doc ? "opacity-100" : "opacity-45"}
                 onClick={() =>
