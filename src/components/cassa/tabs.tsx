@@ -18,6 +18,7 @@ import {
   dshort,
   emptyState,
   eur,
+  movimentiCsv,
   num,
   today,
   uid,
@@ -417,16 +418,31 @@ export function TabPersone({ S, setS }: Props) {
     }));
   };
 
-  const esporta = () => {
-    const blob = new Blob([JSON.stringify(S, null, 2)], { type: "application/json" });
+  const scarica = async (content: string, filename: string, type: string) => {
+    const file = new File([content], filename, { type });
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    if (nav.canShare?.({ files: [file] }) && nav.share) {
+      try {
+        await nav.share({ files: [file], title: filename });
+        return;
+      } catch {
+        /* utente ha annullato: prova il download classico */
+      }
+    }
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "cassa-comune-" + today() + ".json";
+    a.href = URL.createObjectURL(file);
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
+
+  const esporta = () =>
+    scarica(JSON.stringify(S, null, 2), "cassa-comune-" + today() + ".json", "application/json");
+
+  const esportaCsv = () =>
+    scarica(movimentiCsv(S), "movimenti-cassa-" + today() + ".csv", "text/csv;charset=utf-8");
 
   const importa = (input: HTMLInputElement) => {
     const f = input.files?.[0];
@@ -493,9 +509,16 @@ export function TabPersone({ S, setS }: Props) {
           ))
         )}
       </Card>
+      <Card title="Esporta movimenti">
+        <ActionButton onClick={esportaCsv}>Esporta in Excel (CSV)</ActionButton>
+        <Empty>
+          Crea un foglio con tutti i movimenti in ordine di data (versamenti, spese, rimborsi), il
+          riepilogo della cassa e i saldi di ogni persona. Si apre con Excel o come testo.
+        </Empty>
+      </Card>
       <Card title="Backup dei dati">
         <ActionButton variant="ghost" onClick={esporta}>
-          Esporta su file
+          Esporta backup
         </ActionButton>
         <ActionButton variant="ghost" className="mt-2" onClick={() => fileRef.current?.click()}>
           Importa da file
