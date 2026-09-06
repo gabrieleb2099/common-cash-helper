@@ -64,9 +64,9 @@ function Index() {
   return (
     <main className="min-h-screen pb-[92px]">
       <div className="flex items-center gap-3 px-4.5 pb-1.5 pt-4.5">
-        <img src={logoAsset.url} alt="Vagabondo — la compagnia dei viaggiatori" className="h-10 w-auto" />
-        <h1 className="text-[15px] font-bold uppercase tracking-[0.14em] text-heading">
-          Cassa comune
+        <img src={logoAsset.url} alt="Vagabondo — la compagnia dei viaggiatori" className="h-12 w-auto" />
+        <h1 className="font-display text-[24px] font-extrabold leading-tight tracking-tight text-heading">
+          Cassa Comune
         </h1>
       </div>
 
