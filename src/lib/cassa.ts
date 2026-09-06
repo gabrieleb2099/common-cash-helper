@@ -121,3 +121,87 @@ export function saveState(s: State) {
   if (typeof window === "undefined") return;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 }
+
+/** Riepilogo di tutti i movimenti in formato CSV (apribile con Excel). */
+export function movimentiCsv(S: State): string {
+  const name = (id: string | null) => S.participants.find((p) => p.id === id)?.name ?? "Cassa";
+  const n = (v: number) => (Math.round(v * 100) / 100).toFixed(2).replace(".", ",");
+  const q = (v: string | number) => '"' + String(v).replace(/"/g, '""') + '"';
+  const row = (cols: (string | number)[]) => cols.map(q).join(";");
+  const ddmmyyyy = (iso: string) =>
+    iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "";
+
+  type Mov = { date: string; tipo: string; desc: string; da: string; a: string; amount: number };
+  const movs: Mov[] = [
+    ...S.deposits.map((d) => ({
+      date: d.date,
+      tipo: "Versamento",
+      desc: d.type === "contanti" ? "Contanti" : "Bonifico",
+      da: name(d.pid),
+      a: "Cassa",
+      amount: d.amount,
+    })),
+    ...S.expenses.map((e) => {
+      const esclusi = e.excluded.map((x) => name(x)).join(", ");
+      return {
+        date: e.date,
+        tipo: "Spesa",
+        desc: e.desc + (esclusi ? " (esclusi: " + esclusi + ")" : ""),
+        da: e.payerId ? name(e.payerId) + " (anticipata)" : "Cassa",
+        a: "",
+        amount: e.amount,
+      };
+    }),
+    ...S.withdrawals.map((w) => ({
+      date: w.date,
+      tipo: "Rimborso",
+      desc: "Dalla cassa",
+      da: "Cassa",
+      a: name(w.pid),
+      amount: w.amount,
+    })),
+    ...S.transfers.map((t) => ({
+      date: t.date,
+      tipo: "Rimborso",
+      desc: "Passaggio diretto",
+      da: name(t.fromId),
+      a: name(t.toId),
+      amount: t.amount,
+    })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+
+  const lines: string[] = [];
+  lines.push(row(["MOVIMENTI"]));
+  lines.push(row(["Data", "Tipo", "Descrizione", "Da", "A", "Importo (EUR)"]));
+  for (const m of movs)
+    lines.push(row([ddmmyyyy(m.date), m.tipo, m.desc, m.da, m.a, n(m.amount)]));
+
+  const C = calc(S);
+  lines.push("");
+  lines.push(row(["RIEPILOGO CASSA"]));
+  lines.push(row(["Contanti versati", n(C.cashIn)]));
+  lines.push(row(["Bonifici", n(C.bonifici)]));
+  lines.push(row(["Spese pagate dalla cassa", n(C.speseCassa)]));
+  lines.push(row(["Rimborsi dalla cassa", n(C.prelievi)]));
+  lines.push(row(["In cassa", n(C.inCassa)]));
+
+  lines.push("");
+  lines.push(row(["SALDI PER PERSONA"]));
+  lines.push(
+    row(["Persona", "Versato", "Quota spese", "Anticipato", "Dato", "Ricevuto", "Saldo"]),
+  );
+  for (const p of C.per)
+    lines.push(
+      row([
+        p.name + (p.doc ? " (Doc)" : ""),
+        n(p.vers),
+        n(p.quota),
+        n(p.pagamenti),
+        n(p.dato),
+        n(p.ricevuto),
+        n(p.saldo),
+      ]),
+    );
+
+  return "\uFEFF" + lines.join("\r\n");
+}
