@@ -112,7 +112,7 @@ export function TabVersamenti({ S, setS }: Props) {
           value={tipo}
           onChange={(v) => setTipo(v as "contanti" | "bonifico")}
           options={[
-            { value: "contanti", label: "Contanti in busta" },
+            { value: "contanti", label: "Contanti" },
             { value: "bonifico", label: "Bonifico al Doc" },
           ]}
         />
