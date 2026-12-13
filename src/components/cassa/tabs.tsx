@@ -18,12 +18,20 @@ import {
   dshort,
   emptyState,
   eur,
+  type Money,
+  curSymbol,
+  fmtRate,
+  isForeign,
+  money,
   movimentiCsv,
   num,
+  toEur,
   today,
   uid,
 } from "@/lib/cassa";
 import { cn } from "@/lib/utils";
+import { useMoneyInput } from "./money";
+import { CURRENCIES, useEcbRate } from "@/lib/rates";
 
 type Props = {
   S: State;
@@ -39,6 +47,17 @@ const PName = ({ S, id }: { S: State; id: string | null }) => {
   const p = S.participants.find((x) => x.id === id);
   return <span className={p?.doc ? "font-bold" : ""}>{p?.name ?? "?"}</span>;
 };
+
+/** Importo nel registro: valuta originale + equivalente in euro. */
+const Amt = ({ m }: { m: { amount: number } & Money }) =>
+  isForeign(m) ? (
+    <span className="text-right">
+      <Amount value={money(m.amount, m.cur)} />
+      <small className="block font-mono text-[11px] text-muted-foreground">≈ {eur(toEur(m))}</small>
+    </span>
+  ) : (
+    <Amount value={eur(m.amount)} />
+  );
 
 /* ---------- Saldi ---------- */
 export function TabCassa({ C }: { C: Calc }) {
@@ -89,16 +108,16 @@ export function TabCassa({ C }: { C: Calc }) {
 export function TabVersamenti({ S, setS, readOnly }: Props) {
   const [pid, setPid] = useState("");
   const [tipo, setTipo] = useState<"contanti" | "bonifico">("contanti");
-  const [amt, setAmt] = useState("");
+  const m = useMoneyInput(S, { fromCash: true, allowForeign: tipo === "contanti" });
 
   const add = () => {
-    const a = num(amt);
-    if (!pid || !a) return;
+    const v = m.value();
+    if (!pid || !v) return;
     setS((s) => ({
       ...s,
-      deposits: [{ id: uid(), pid, type: tipo, amount: a, date: today() }, ...s.deposits],
+      deposits: [{ id: uid(), pid, type: tipo, date: today(), ...v }, ...s.deposits],
     }));
-    setAmt("");
+    m.reset();
     setPid("");
   };
 
@@ -122,15 +141,11 @@ export function TabVersamenti({ S, setS, readOnly }: Props) {
               { value: "bonifico", label: "Bonifico al Doc" },
             ]}
           />
-          <Field
-            inputMode="decimal"
-            placeholder="Importo €"
-            value={amt}
-            onChange={(e) => setAmt(e.target.value)}
-          />
+          {m.node}
           <ActionButton onClick={add}>Registra versamento</ActionButton>
         </Card>
       )}
+      <CambioContanti S={S} setS={setS} readOnly={readOnly} />
       <Card title="Registro">
         {S.deposits.length === 0 ? (
           <Empty>Nessun versamento registrato.</Empty>
@@ -139,7 +154,7 @@ export function TabVersamenti({ S, setS, readOnly }: Props) {
             <ListRow key={d.id}>
               <Who name={<PName S={S} id={d.pid} />} sub={dshort(d.date)} />
               <Chip variant={d.type === "bonifico" ? "bank" : "green"}>{d.type}</Chip>
-              <Amount value={eur(d.amount)} />
+              <Amt m={d} />
               {!readOnly && (
                 <DeleteButton
                   onClick={() =>
@@ -158,29 +173,29 @@ export function TabVersamenti({ S, setS, readOnly }: Props) {
 /* ---------- Spese ---------- */
 export function TabSpese({ S, setS, readOnly }: Props) {
   const [desc, setDesc] = useState("");
-  const [amt, setAmt] = useState("");
   const [payer, setPayer] = useState("");
   const [excl, setExcl] = useState<string[]>([]);
+  const m = useMoneyInput(S, { fromCash: !payer });
 
   const add = () => {
-    const a = num(amt);
-    if (!desc.trim() || !a) return;
+    const v = m.value();
+    if (!desc.trim() || !v) return;
     setS((s) => ({
       ...s,
       expenses: [
         {
           id: uid(),
           desc: desc.trim(),
-          amount: a,
           payerId: payer || null,
           excluded: [...excl],
           date: today(),
+          ...v,
         },
         ...s.expenses,
       ],
     }));
     setDesc("");
-    setAmt("");
+    m.reset();
     setPayer("");
     setExcl([]);
   };
@@ -194,12 +209,6 @@ export function TabSpese({ S, setS, readOnly }: Props) {
             value={desc}
             onChange={(e) => setDesc(e.target.value)}
           />
-          <Field
-            inputMode="decimal"
-            placeholder="Importo €"
-            value={amt}
-            onChange={(e) => setAmt(e.target.value)}
-          />
           <Select value={payer} onChange={(e) => setPayer(e.target.value)}>
             <option value="">Pagata con i contanti della cassa</option>
             {S.participants.map((p) => (
@@ -208,6 +217,7 @@ export function TabSpese({ S, setS, readOnly }: Props) {
               </option>
             ))}
           </Select>
+          {m.node}
           {S.participants.length > 0 && (
             <>
               <h2 className="mb-2.5 text-xs font-medium uppercase tracking-[0.12em] text-heading">
@@ -274,7 +284,7 @@ export function TabSpese({ S, setS, readOnly }: Props) {
                 }
               />
               {e.payerId && <Chip variant="pay">p</Chip>}
-              <Amount value={eur(e.amount)} />
+              <Amt m={e} />
               {!readOnly && (
                 <DeleteButton
                   onClick={() =>
@@ -295,24 +305,24 @@ export function TabRimborsi({ S, setS, readOnly }: Props) {
   const [mode, setMode] = useState<"busta" | "diretto">("busta");
   const [pid, setPid] = useState("");
   const [to, setTo] = useState("");
-  const [amt, setAmt] = useState("");
+  const m = useMoneyInput(S, { fromCash: mode === "busta" });
 
   const add = () => {
-    const a = num(amt);
-    if (!pid || !a) return;
+    const v = m.value();
+    if (!pid || !v) return;
     if (mode === "busta") {
       setS((s) => ({
         ...s,
-        withdrawals: [{ id: uid(), pid, amount: a, date: today() }, ...s.withdrawals],
+        withdrawals: [{ id: uid(), pid, date: today(), ...v }, ...s.withdrawals],
       }));
     } else {
       if (!to || to === pid) return;
       setS((s) => ({
         ...s,
-        transfers: [{ id: uid(), fromId: pid, toId: to, amount: a, date: today() }, ...s.transfers],
+        transfers: [{ id: uid(), fromId: pid, toId: to, date: today(), ...v }, ...s.transfers],
       }));
     }
-    setAmt("");
+    m.reset();
     setPid("");
     setTo("");
   };
@@ -351,12 +361,7 @@ export function TabRimborsi({ S, setS, readOnly }: Props) {
                 ))}
             </Select>
           )}
-          <Field
-            inputMode="decimal"
-            placeholder="Importo €"
-            value={amt}
-            onChange={(e) => setAmt(e.target.value)}
-          />
+          {m.node}
           <ActionButton onClick={add}>Registra rimborso</ActionButton>
           <Empty>
             {mode === "busta"
@@ -370,7 +375,7 @@ export function TabRimborsi({ S, setS, readOnly }: Props) {
         {S.withdrawals.map((w) => (
           <ListRow key={w.id}>
             <Who name={<PName S={S} id={w.pid} />} sub={dshort(w.date) + " · dalla cassa"} />
-            <Amount value={eur(w.amount)} />
+            <Amt m={w} />
             {!readOnly && (
               <DeleteButton
                 onClick={() =>
@@ -391,7 +396,7 @@ export function TabRimborsi({ S, setS, readOnly }: Props) {
               sub={dshort(t.date) + " · diretto"}
             />
             <Chip variant="bank">diretto</Chip>
-            <Amount value={eur(t.amount)} />
+            <Amt m={t} />
             {!readOnly && (
               <DeleteButton
                 onClick={() =>
@@ -430,6 +435,7 @@ export function TabPersone({
   const remove = (id: string) => {
     if (!confirm("Rimuovere " + pname(S, id) + " e i suoi movimenti?")) return;
     setS((s) => ({
+      ...s,
       participants: s.participants.filter((p) => p.id !== id),
       deposits: s.deposits.filter((d) => d.pid !== id),
       withdrawals: s.withdrawals.filter((w) => w.pid !== id),
@@ -497,6 +503,7 @@ export function TabPersone({
   return (
     <>
       {top}
+      {!readOnly && <ValutaViaggio S={S} setS={setS} />}
       {!readOnly && (
         <Card title="Aggiungi persona">
           <Field
@@ -588,5 +595,118 @@ export function TabPersone({
         </Card>
       )}
     </>
+  );
+}
+
+/* ---------- Cambio contanti (€ della cassa → valuta estera) ---------- */
+function CambioContanti({ S, setS, readOnly }: Props) {
+  const foreign = S.settings?.foreign;
+  const [eurTxt, setEurTxt] = useState("");
+  const [outTxt, setOutTxt] = useState("");
+  const ecb = useEcbRate(foreign);
+  if (!foreign) return null;
+  const list = S.exchanges.filter((x) => x.cur === foreign);
+  if (readOnly && list.length === 0) return null;
+
+  const e = num(eurTxt);
+  const o = num(outTxt);
+  const add = () => {
+    if (!e || !o) return;
+    setS((s) => ({
+      ...s,
+      exchanges: [{ id: uid(), eur: e, amount: o, cur: foreign, date: today() }, ...s.exchanges],
+    }));
+    setEurTxt("");
+    setOutTxt("");
+  };
+  const sym = curSymbol(foreign);
+
+  return (
+    <Card title={"Cambio contanti € → " + sym}>
+      {!readOnly && (
+        <>
+          <Field
+            inputMode="decimal"
+            placeholder="Euro presi dalla cassa (€)"
+            value={eurTxt}
+            onChange={(ev) => setEurTxt(ev.target.value)}
+          />
+          <Field
+            inputMode="decimal"
+            placeholder={"Ricevuti in " + foreign + " (" + sym + ")"}
+            value={outTxt}
+            onChange={(ev) => setOutTxt(ev.target.value)}
+          />
+          {e > 0 && o > 0 && (
+            <p className="mb-2 px-1 text-[12.5px] text-muted-foreground">
+              Cambio ottenuto: 1 € = <b>{fmtRate(o / e)}</b> {sym}
+              {ecb &&
+                " · BCE " +
+                  fmtRate(ecb.rate) +
+                  " (commissioni ≈ " +
+                  Math.max(0, (1 - o / e / ecb.rate) * 100)
+                    .toFixed(1)
+                    .replace(".", ",") +
+                  "%)"}
+            </p>
+          )}
+          <ActionButton onClick={add}>Registra cambio</ActionButton>
+          <Empty>
+            Quando cambi i contanti della cassa (banca, aeroporto, bancomat). Le spese in {sym}{" "}
+            pagate con la cassa useranno questo cambio, così le commissioni si dividono tra tutti.
+          </Empty>
+        </>
+      )}
+      {list.map((x) => (
+        <ListRow key={x.id}>
+          <Who
+            name={eur(x.eur) + " → " + money(x.amount, x.cur)}
+            sub={dshort(x.date) + " · 1 € = " + fmtRate(x.amount / x.eur) + " " + sym}
+          />
+          {!readOnly && (
+            <DeleteButton
+              onClick={() =>
+                setS((s) => ({ ...s, exchanges: s.exchanges.filter((y) => y.id !== x.id) }))
+              }
+            />
+          )}
+        </ListRow>
+      ))}
+    </Card>
+  );
+}
+
+/* ---------- Valuta estera del viaggio ---------- */
+export function ValutaViaggio({ S, setS }: Props) {
+  const foreign = S.settings?.foreign ?? "";
+  const ecb = useEcbRate(foreign || undefined);
+  return (
+    <Card title="Valuta del viaggio">
+      <Select
+        value={foreign}
+        onChange={(e) => {
+          const v = e.target.value;
+          setS((s) => {
+            const { foreign: _old, ...rest } = s.settings ?? {};
+            return { ...s, settings: v ? { ...rest, foreign: v } : rest };
+          });
+        }}
+      >
+        <option value="">Solo euro</option>
+        {CURRENCIES.map((c) => (
+          <option key={c.code} value={c.code}>
+            Euro + {c.label}
+          </option>
+        ))}
+      </Select>
+      <Empty>
+        {foreign
+          ? "Spese e rimborsi si possono inserire in " +
+            foreign +
+            (ecb ? " (oggi 1 € = " + fmtRate(ecb.rate) + " " + curSymbol(foreign) + ")" : "") +
+            ". I saldi restano in euro: ogni movimento salva il suo cambio."
+          : "Se andate all'estero scegli la valuta: potrai inserire le spese in quella valuta e l'app le converte in euro."}
+      </Empty>
+    </Card>
   );
 }

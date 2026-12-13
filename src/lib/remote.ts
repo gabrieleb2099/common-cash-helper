@@ -72,6 +72,8 @@ export function normalizeState(raw: unknown): State {
       : [],
     withdrawals: Array.isArray(r.withdrawals) ? r.withdrawals : [],
     transfers: Array.isArray(r.transfers) ? r.transfers : [],
+    exchanges: Array.isArray(r.exchanges) ? r.exchanges : [],
+    ...(r.settings && typeof r.settings === "object" ? { settings: r.settings } : {}),
   };
 }
 

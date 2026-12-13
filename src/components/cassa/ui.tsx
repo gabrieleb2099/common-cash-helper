@@ -14,13 +14,7 @@ export function Card({ title, children }: { title?: string; children: ReactNode 
   );
 }
 
-export function ListRow({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
+export function ListRow({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div
       className={cn(
@@ -72,9 +66,7 @@ export function Chip({
 }
 
 export function Amount({ value, strong }: { value: string; strong?: boolean }) {
-  return (
-    <span className={cn("font-mono tabular", strong && "font-bold")}>{value}</span>
-  );
+  return <span className={cn("font-mono tabular", strong && "font-bold")}>{value}</span>;
 }
 
 export function DeleteButton({ onClick }: { onClick: () => void }) {
@@ -134,11 +126,7 @@ export function ActionButton({
     <button
       type="button"
       {...rest}
-      className={cn(
-        "w-full rounded-[10px] px-3 py-3 text-[15px] font-semibold",
-        styles,
-        className,
-      )}
+      className={cn("w-full rounded-[10px] px-3 py-3 text-[15px] font-semibold", styles, className)}
     />
   );
 }
