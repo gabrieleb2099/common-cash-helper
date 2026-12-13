@@ -1,0 +1,12 @@
+# Pubblicazione su Netlify come app statica (i dati stanno su Supabase)
+[build]
+  command = "npm run build:static"
+  publish = "dist/client"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

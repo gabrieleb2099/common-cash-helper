@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
   ActionButton,
   Amount,
@@ -25,10 +25,14 @@ import {
 } from "@/lib/cassa";
 import { cn } from "@/lib/utils";
 
-type Props = { S: State; setS: (updater: (s: State) => State) => void };
+type Props = {
+  S: State;
+  setS: (updater: (s: State) => State) => void;
+  /** Partecipante: vede tutto ma non può modificare. */
+  readOnly?: boolean | undefined;
+};
 
-const pname = (S: State, id: string | null) =>
-  S.participants.find((p) => p.id === id)?.name ?? "?";
+const pname = (S: State, id: string | null) => S.participants.find((p) => p.id === id)?.name ?? "?";
 
 /** Nome di un partecipante: in grassetto se è il Doc. */
 const PName = ({ S, id }: { S: State; id: string | null }) => {
@@ -82,7 +86,7 @@ export function TabCassa({ C }: { C: Calc }) {
 }
 
 /* ---------- Versamenti ---------- */
-export function TabVersamenti({ S, setS }: Props) {
+export function TabVersamenti({ S, setS, readOnly }: Props) {
   const [pid, setPid] = useState("");
   const [tipo, setTipo] = useState<"contanti" | "bonifico">("contanti");
   const [amt, setAmt] = useState("");
@@ -100,31 +104,33 @@ export function TabVersamenti({ S, setS }: Props) {
 
   return (
     <>
-      <Card title="Nuovo versamento">
-        <Select value={pid} onChange={(e) => setPid(e.target.value)}>
-          <option value="">Chi versa…</option>
-          {S.participants.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </Select>
-        <Segmented
-          value={tipo}
-          onChange={(v) => setTipo(v as "contanti" | "bonifico")}
-          options={[
-            { value: "contanti", label: "Contanti" },
-            { value: "bonifico", label: "Bonifico al Doc" },
-          ]}
-        />
-        <Field
-          inputMode="decimal"
-          placeholder="Importo €"
-          value={amt}
-          onChange={(e) => setAmt(e.target.value)}
-        />
-        <ActionButton onClick={add}>Registra versamento</ActionButton>
-      </Card>
+      {!readOnly && (
+        <Card title="Nuovo versamento">
+          <Select value={pid} onChange={(e) => setPid(e.target.value)}>
+            <option value="">Chi versa…</option>
+            {S.participants.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </Select>
+          <Segmented
+            value={tipo}
+            onChange={(v) => setTipo(v as "contanti" | "bonifico")}
+            options={[
+              { value: "contanti", label: "Contanti" },
+              { value: "bonifico", label: "Bonifico al Doc" },
+            ]}
+          />
+          <Field
+            inputMode="decimal"
+            placeholder="Importo €"
+            value={amt}
+            onChange={(e) => setAmt(e.target.value)}
+          />
+          <ActionButton onClick={add}>Registra versamento</ActionButton>
+        </Card>
+      )}
       <Card title="Registro">
         {S.deposits.length === 0 ? (
           <Empty>Nessun versamento registrato.</Empty>
@@ -134,11 +140,13 @@ export function TabVersamenti({ S, setS }: Props) {
               <Who name={<PName S={S} id={d.pid} />} sub={dshort(d.date)} />
               <Chip variant={d.type === "bonifico" ? "bank" : "green"}>{d.type}</Chip>
               <Amount value={eur(d.amount)} />
-              <DeleteButton
-                onClick={() =>
-                  setS((s) => ({ ...s, deposits: s.deposits.filter((x) => x.id !== d.id) }))
-                }
-              />
+              {!readOnly && (
+                <DeleteButton
+                  onClick={() =>
+                    setS((s) => ({ ...s, deposits: s.deposits.filter((x) => x.id !== d.id) }))
+                  }
+                />
+              )}
             </ListRow>
           ))
         )}
@@ -148,7 +156,7 @@ export function TabVersamenti({ S, setS }: Props) {
 }
 
 /* ---------- Spese ---------- */
-export function TabSpese({ S, setS }: Props) {
+export function TabSpese({ S, setS, readOnly }: Props) {
   const [desc, setDesc] = useState("");
   const [amt, setAmt] = useState("");
   const [payer, setPayer] = useState("");
@@ -179,58 +187,60 @@ export function TabSpese({ S, setS }: Props) {
 
   return (
     <>
-      <Card title="Nuova spesa">
-        <Field
-          placeholder="Descrizione (es. cena, benzina)"
-          value={desc}
-          onChange={(e) => setDesc(e.target.value)}
-        />
-        <Field
-          inputMode="decimal"
-          placeholder="Importo €"
-          value={amt}
-          onChange={(e) => setAmt(e.target.value)}
-        />
-        <Select value={payer} onChange={(e) => setPayer(e.target.value)}>
-          <option value="">Pagata con i contanti della cassa</option>
-          {S.participants.map((p) => (
-            <option key={p.id} value={p.id}>
-              Anticipata da {p.name} (carta o soldi suoi)
-            </option>
-          ))}
-        </Select>
-        {S.participants.length > 0 && (
-          <>
-            <h2 className="mb-2.5 text-xs font-medium uppercase tracking-[0.12em] text-heading">
-              Divisa tra (tocca per escludere)
-            </h2>
-            <div className="mb-2 flex flex-wrap gap-1.5">
-              {S.participants.map((p) => {
-                const off = excl.includes(p.id);
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() =>
-                      setExcl((x) => (off ? x.filter((i) => i !== p.id) : [...x, p.id]))
-                    }
-                    className={cn(
-                      "rounded-full border px-2.5 py-1.5 text-[13px]",
-                      off
-                        ? "border-excluded-border bg-excluded text-excluded-foreground line-through"
-                        : "border-input bg-card text-secondary-foreground",
-                      p.doc && "font-bold",
-                    )}
-                  >
-                    {p.name}
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
-        <ActionButton onClick={add}>Registra spesa</ActionButton>
-      </Card>
+      {!readOnly && (
+        <Card title="Nuova spesa">
+          <Field
+            placeholder="Descrizione (es. cena, benzina)"
+            value={desc}
+            onChange={(e) => setDesc(e.target.value)}
+          />
+          <Field
+            inputMode="decimal"
+            placeholder="Importo €"
+            value={amt}
+            onChange={(e) => setAmt(e.target.value)}
+          />
+          <Select value={payer} onChange={(e) => setPayer(e.target.value)}>
+            <option value="">Pagata con i contanti della cassa</option>
+            {S.participants.map((p) => (
+              <option key={p.id} value={p.id}>
+                Anticipata da {p.name} (carta o soldi suoi)
+              </option>
+            ))}
+          </Select>
+          {S.participants.length > 0 && (
+            <>
+              <h2 className="mb-2.5 text-xs font-medium uppercase tracking-[0.12em] text-heading">
+                Divisa tra (tocca per escludere)
+              </h2>
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {S.participants.map((p) => {
+                  const off = excl.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() =>
+                        setExcl((x) => (off ? x.filter((i) => i !== p.id) : [...x, p.id]))
+                      }
+                      className={cn(
+                        "rounded-full border px-2.5 py-1.5 text-[13px]",
+                        off
+                          ? "border-excluded-border bg-excluded text-excluded-foreground line-through"
+                          : "border-input bg-card text-secondary-foreground",
+                        p.doc && "font-bold",
+                      )}
+                    >
+                      {p.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          <ActionButton onClick={add}>Registra spesa</ActionButton>
+        </Card>
+      )}
       <Card title="Registro">
         {S.expenses.length === 0 ? (
           <Empty>Nessuna spesa registrata.</Empty>
@@ -265,11 +275,13 @@ export function TabSpese({ S, setS }: Props) {
               />
               {e.payerId && <Chip variant="pay">p</Chip>}
               <Amount value={eur(e.amount)} />
-              <DeleteButton
-                onClick={() =>
-                  setS((s) => ({ ...s, expenses: s.expenses.filter((x) => x.id !== e.id) }))
-                }
-              />
+              {!readOnly && (
+                <DeleteButton
+                  onClick={() =>
+                    setS((s) => ({ ...s, expenses: s.expenses.filter((x) => x.id !== e.id) }))
+                  }
+                />
+              )}
             </ListRow>
           ))
         )}
@@ -279,7 +291,7 @@ export function TabSpese({ S, setS }: Props) {
 }
 
 /* ---------- Rimborsi ---------- */
-export function TabRimborsi({ S, setS }: Props) {
+export function TabRimborsi({ S, setS, readOnly }: Props) {
   const [mode, setMode] = useState<"busta" | "diretto">("busta");
   const [pid, setPid] = useState("");
   const [to, setTo] = useState("");
@@ -309,59 +321,63 @@ export function TabRimborsi({ S, setS }: Props) {
 
   return (
     <>
-      <Card title="Nuovo rimborso">
-        <Segmented
-          value={mode}
-          onChange={(v) => setMode(v as "busta" | "diretto")}
-          options={[
-            { value: "busta", label: "Dalla cassa" },
-            { value: "diretto", label: "Tra partecipanti" },
-          ]}
-        />
-        <Select value={pid} onChange={(e) => setPid(e.target.value)}>
-          <option value="">{mode === "busta" ? "A chi…" : "Chi paga…"}</option>
-          {S.participants.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </Select>
-        {mode === "diretto" && (
-          <Select value={to} onChange={(e) => setTo(e.target.value)}>
-            <option value="">Chi riceve…</option>
-            {S.participants
-              .filter((p) => p.id !== pid)
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+      {!readOnly && (
+        <Card title="Nuovo rimborso">
+          <Segmented
+            value={mode}
+            onChange={(v) => setMode(v as "busta" | "diretto")}
+            options={[
+              { value: "busta", label: "Dalla cassa" },
+              { value: "diretto", label: "Tra partecipanti" },
+            ]}
+          />
+          <Select value={pid} onChange={(e) => setPid(e.target.value)}>
+            <option value="">{mode === "busta" ? "A chi…" : "Chi paga…"}</option>
+            {S.participants.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
           </Select>
-        )}
-        <Field
-          inputMode="decimal"
-          placeholder="Importo €"
-          value={amt}
-          onChange={(e) => setAmt(e.target.value)}
-        />
-        <ActionButton onClick={add}>Registra rimborso</ActionButton>
-        <Empty>
-          {mode === "busta"
-            ? "Solo contanti presi fisicamente dalla cassa. I bonifici ricevuti dal Doc contano già da soli come suo rimborso."
-            : "Passaggio diretto di soldi tra due persone, senza toccare la cassa: chi paga scala il suo debito, chi riceve scala il suo credito."}
-        </Empty>
-      </Card>
+          {mode === "diretto" && (
+            <Select value={to} onChange={(e) => setTo(e.target.value)}>
+              <option value="">Chi riceve…</option>
+              {S.participants
+                .filter((p) => p.id !== pid)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+            </Select>
+          )}
+          <Field
+            inputMode="decimal"
+            placeholder="Importo €"
+            value={amt}
+            onChange={(e) => setAmt(e.target.value)}
+          />
+          <ActionButton onClick={add}>Registra rimborso</ActionButton>
+          <Empty>
+            {mode === "busta"
+              ? "Solo contanti presi fisicamente dalla cassa. I bonifici ricevuti dal Doc contano già da soli come suo rimborso."
+              : "Passaggio diretto di soldi tra due persone, senza toccare la cassa: chi paga scala il suo debito, chi riceve scala il suo credito."}
+          </Empty>
+        </Card>
+      )}
       <Card title="Registro">
         {empty && <Empty>Nessun rimborso erogato.</Empty>}
         {S.withdrawals.map((w) => (
           <ListRow key={w.id}>
             <Who name={<PName S={S} id={w.pid} />} sub={dshort(w.date) + " · dalla cassa"} />
             <Amount value={eur(w.amount)} />
-            <DeleteButton
-              onClick={() =>
-                setS((s) => ({ ...s, withdrawals: s.withdrawals.filter((x) => x.id !== w.id) }))
-              }
-            />
+            {!readOnly && (
+              <DeleteButton
+                onClick={() =>
+                  setS((s) => ({ ...s, withdrawals: s.withdrawals.filter((x) => x.id !== w.id) }))
+                }
+              />
+            )}
           </ListRow>
         ))}
         {S.transfers.map((t) => (
@@ -376,11 +392,13 @@ export function TabRimborsi({ S, setS }: Props) {
             />
             <Chip variant="bank">diretto</Chip>
             <Amount value={eur(t.amount)} />
-            <DeleteButton
-              onClick={() =>
-                setS((s) => ({ ...s, transfers: s.transfers.filter((x) => x.id !== t.id) }))
-              }
-            />
+            {!readOnly && (
+              <DeleteButton
+                onClick={() =>
+                  setS((s) => ({ ...s, transfers: s.transfers.filter((x) => x.id !== t.id) }))
+                }
+              />
+            )}
           </ListRow>
         ))}
       </Card>
@@ -389,7 +407,13 @@ export function TabRimborsi({ S, setS }: Props) {
 }
 
 /* ---------- Persone ---------- */
-export function TabPersone({ S, setS }: Props) {
+export function TabPersone({
+  S,
+  setS,
+  readOnly,
+  top,
+  cloud,
+}: Props & { top?: ReactNode; cloud?: boolean | undefined }) {
   const [names, setNames] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -472,17 +496,20 @@ export function TabPersone({ S, setS }: Props) {
 
   return (
     <>
-      <Card title="Aggiungi persona">
-        <Field
-          placeholder="Nome della persona"
-          value={names}
-          onChange={(e) => setNames(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") add();
-          }}
-        />
-        <ActionButton onClick={add}>Aggiungi</ActionButton>
-      </Card>
+      {top}
+      {!readOnly && (
+        <Card title="Aggiungi persona">
+          <Field
+            placeholder="Nome della persona"
+            value={names}
+            onChange={(e) => setNames(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") add();
+            }}
+          />
+          <ActionButton onClick={add}>Aggiungi</ActionButton>
+        </Card>
+      )}
       <Card title="Gruppo">
         {S.participants.length === 0 ? (
           <Empty>Nessun partecipante. Inizia da qui.</Empty>
@@ -490,21 +517,27 @@ export function TabPersone({ S, setS }: Props) {
           S.participants.map((p) => (
             <ListRow key={p.id}>
               <Who name={<span className={p.doc ? "font-bold" : ""}>{p.name}</span>} />
-              <Chip
-                className={p.doc ? "opacity-100" : "opacity-45"}
-                onClick={() =>
-                  setS((s) => ({
-                    ...s,
-                    participants: s.participants.map((x) => ({
-                      ...x,
-                      doc: x.id === p.id ? !x.doc : false,
-                    })),
-                  }))
-                }
-              >
-                Doc
-              </Chip>
-              <DeleteButton onClick={() => remove(p.id)} />
+              {readOnly ? (
+                p.doc && <Chip>Doc</Chip>
+              ) : (
+                <>
+                  <Chip
+                    className={p.doc ? "opacity-100" : "opacity-45"}
+                    onClick={() =>
+                      setS((s) => ({
+                        ...s,
+                        participants: s.participants.map((x) => ({
+                          ...x,
+                          doc: x.id === p.id ? !x.doc : false,
+                        })),
+                      }))
+                    }
+                  >
+                    Doc
+                  </Chip>
+                  <DeleteButton onClick={() => remove(p.id)} />
+                </>
+              )}
             </ListRow>
           ))
         )}
@@ -516,40 +549,44 @@ export function TabPersone({ S, setS }: Props) {
           riepilogo della cassa e i saldi di ogni persona. Si apre con Excel o come testo.
         </Empty>
       </Card>
-      <Card title="Backup dei dati">
-        <ActionButton variant="ghost" onClick={esporta}>
-          Esporta backup
-        </ActionButton>
-        <ActionButton variant="ghost" className="mt-2" onClick={() => fileRef.current?.click()}>
-          Importa da file
-        </ActionButton>
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".json,application/json"
-          className="hidden"
-          onChange={(e) => importa(e.currentTarget)}
-        />
-        <Empty>
-          L’esportazione crea un file con tutto il registro: tienilo da parte o mandalo a un altro
-          telefono, dove basta importarlo.
-        </Empty>
-      </Card>
-      <Card title="Nuovo viaggio">
-        <ActionButton
-          variant="ghost"
-          onClick={() => {
-            if (
-              confirm(
-                "Cancella persone, versamenti, spese e rimborsi. Non si può annullare. Procedere?",
+      {!readOnly && (
+        <Card title="Backup dei dati">
+          <ActionButton variant="ghost" onClick={esporta}>
+            Esporta backup
+          </ActionButton>
+          <ActionButton variant="ghost" className="mt-2" onClick={() => fileRef.current?.click()}>
+            Importa da file
+          </ActionButton>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => importa(e.currentTarget)}
+          />
+          <Empty>
+            L’esportazione crea un file con tutto il registro: tienilo da parte o mandalo a un altro
+            telefono, dove basta importarlo.
+          </Empty>
+        </Card>
+      )}
+      {!readOnly && !cloud && (
+        <Card title="Nuovo viaggio">
+          <ActionButton
+            variant="ghost"
+            onClick={() => {
+              if (
+                confirm(
+                  "Cancella persone, versamenti, spese e rimborsi. Non si può annullare. Procedere?",
+                )
               )
-            )
-              setS(() => emptyState());
-          }}
-        >
-          Azzera tutti i dati…
-        </ActionButton>
-      </Card>
+                setS(() => emptyState());
+            }}
+          >
+            Azzera tutti i dati…
+          </ActionButton>
+        </Card>
+      )}
     </>
   );
 }

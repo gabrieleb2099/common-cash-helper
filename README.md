@@ -22,3 +22,9 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+## Cassa condivisa (dicembre 2026)
+
+- Dati su Supabase (progetto `cassa-comune`), configurazione in `src/lib/remote.ts`.
+- Il DOC accede con email e password e modifica; i partecipanti entrano con `/?invito=…` + PIN e vedono in sola lettura, aggiornato in tempo reale.
+- Pubblicazione su Netlify: `netlify.toml` (comando `npm run build:static`, cartella `dist/client`).

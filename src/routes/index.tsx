@@ -1,15 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Envelope } from "@/components/cassa/Envelope";
+import { useCallback, useEffect, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
 import {
-  TabCassa,
-  TabPersone,
-  TabRimborsi,
-  TabSpese,
-  TabVersamenti,
-} from "@/components/cassa/tabs";
-import { type State, calc, emptyState, loadState, saveState } from "@/lib/cassa";
-import { cn } from "@/lib/utils";
+  DocTripView,
+  HomeScreen,
+  JoinScreen,
+  LocalTripView,
+  ParticipantTripView,
+} from "@/components/cassa/screens";
+import { type Access, loadAccesses, sb } from "@/lib/remote";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -18,7 +17,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Gestisci la cassa comune del viaggio: versamenti, spese divise, anticipi e rimborsi, con i saldi di ogni partecipante sempre aggiornati.",
+          "La cassa comune del viaggio condivisa con tutto il gruppo: versamenti, spese divise, anticipi e rimborsi in tempo reale.",
       },
       { property: "og:title", content: "Cassa comune — spese di gruppo in viaggio" },
       {
@@ -31,79 +30,79 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-const TABS = [
-  { key: "cassa", icon: "🧾", label: "Saldi" },
-  { key: "versamenti", icon: "⬇️", label: "Versam." },
-  { key: "spese", icon: "🛒", label: "Spese" },
-  { key: "rimborsi", icon: "⬆️", label: "Rimborsi" },
-  { key: "persone", icon: "👥", label: "Persone" },
-] as const;
+type View =
+  | { kind: "loading" }
+  | { kind: "home" }
+  | { kind: "local" }
+  | { kind: "doc"; tripId: string }
+  | { kind: "part"; access: Access }
+  | { kind: "join"; invite: string };
 
-type TabKey = (typeof TABS)[number]["key"];
+function setUrl(invite?: string) {
+  const url = invite ? "/?invito=" + invite : "/";
+  if (window.location.pathname + window.location.search !== url)
+    window.history.replaceState(null, "", url);
+}
 
 function Index() {
-  const [S, setState] = useState<State>(emptyState);
-  const [hydrated, setHydrated] = useState(false);
-  const [tab, setTab] = useState<TabKey>("cassa");
+  const [view, setView] = useState<View>({ kind: "loading" });
+  const [session, setSession] = useState<Session | null>(null);
 
   useEffect(() => {
-    setState(loadState());
-    setHydrated(true);
+    void sb.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data } = sb.auth.onAuthStateChange((_e, s) => setSession(s));
+
+    const invite = new URLSearchParams(window.location.search).get("invito")?.trim() ?? "";
+    if (/^[a-f0-9]{48}$/.test(invite)) {
+      const access = loadAccesses().find((a) => a.invite === invite);
+      setView(access ? { kind: "part", access } : { kind: "join", invite });
+    } else {
+      setView({ kind: "home" });
+    }
+    return () => data.subscription.unsubscribe();
   }, []);
 
-  const setS = (updater: (s: State) => State) =>
-    setState((prev) => {
-      const next = updater(prev);
-      saveState(next);
-      return next;
-    });
+  const home = useCallback(() => {
+    setUrl();
+    setView({ kind: "home" });
+    window.scrollTo(0, 0);
+  }, []);
 
-  const C = calc(S);
+  const openAccess = useCallback((access: Access) => {
+    setUrl(access.invite);
+    setView({ kind: "part", access });
+    window.scrollTo(0, 0);
+  }, []);
 
-  return (
-    <main className="min-h-screen pb-[92px]">
-      <div className="flex items-center gap-3 px-4.5 pb-1.5 pt-4.5">
-        <img src="/vagabondo-logo.png" alt="Vagabondo — la compagnia dei viaggiatori" className="h-12 w-auto" />
-        <h1 className="text-[24px] font-extrabold leading-tight tracking-tight text-heading" style={{ fontFamily: "Arial, sans-serif", textTransform: "uppercase" }}>
-          Cassa Comune
-        </h1>
-      </div>
-
-      <Envelope c={C} />
-
-      <div aria-live="polite">
-        {!hydrated ? null : (
-          <>
-            {tab === "cassa" && <TabCassa C={C} />}
-            {tab === "versamenti" && <TabVersamenti S={S} setS={setS} />}
-            {tab === "spese" && <TabSpese S={S} setS={setS} />}
-            {tab === "rimborsi" && <TabRimborsi S={S} setS={setS} />}
-            {tab === "persone" && <TabPersone S={S} setS={setS} />}
-          </>
-        )}
-      </div>
-
-      <nav className="fixed inset-x-0 bottom-0 flex border-t border-border bg-card px-1 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))]">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => {
-              setTab(t.key);
-              window.scrollTo(0, 0);
-            }}
-            className={cn(
-              "flex-1 rounded-[10px] px-0.5 py-2 text-[11.5px]",
-              tab === t.key
-                ? "bg-accent font-bold text-primary"
-                : "text-muted-foreground",
-            )}
-          >
-            <span className="block text-lg">{t.icon}</span>
-            {t.label}
-          </button>
-        ))}
-      </nav>
-    </main>
-  );
+  switch (view.kind) {
+    case "loading":
+      return <main className="min-h-screen" />;
+    case "home":
+      return (
+        <HomeScreen
+          session={session}
+          openDoc={(tripId) => {
+            setView({ kind: "doc", tripId });
+            window.scrollTo(0, 0);
+          }}
+          openAccess={openAccess}
+          openLocal={() => setView({ kind: "local" })}
+        />
+      );
+    case "local":
+      return <LocalTripView onBack={home} />;
+    case "doc":
+      return <DocTripView key={view.tripId} tripId={view.tripId} onBack={home} />;
+    case "part":
+      return (
+        <ParticipantTripView
+          key={view.access.invite}
+          access={view.access}
+          onBack={home}
+          onLost={() => setView({ kind: "join", invite: view.access.invite })}
+        />
+      );
+    case "join":
+      return <JoinScreen invite={view.invite} onJoined={openAccess} onBack={home} />;
+  }
 }
