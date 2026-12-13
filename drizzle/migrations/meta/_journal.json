@@ -1,5 +1,20 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797177643107,
+      "tag": "0000_create_shared_trips_and_pin_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797177652592,
+      "tag": "0001_index_trip_foreign_keys",
+      "breakpoints": true
+    }
+  ]
 }
