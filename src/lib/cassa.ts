@@ -53,7 +53,12 @@ export type Exchange = {
 };
 
 /** `card`: i bonifici vanno sulla carta cassa comune (non sul conto personale del Doc). */
-export type Settings = { foreign?: string; card?: boolean };
+export type Settings = {
+  foreign?: string;
+  card?: boolean;
+  /** Mostra la sezione "Cambio / prelievo contanti" (nascosta di default). */
+  exchanges?: boolean;
+};
 
 export type State = {
   participants: Participant[];
@@ -192,9 +197,7 @@ export function calc(S: State): Calc {
     });
   const inCassa = cash.reduce((s, c) => s + c.eurEq, 0);
 
-  const cardPrelievi = S.exchanges
-    .filter((x) => x.from === "carta")
-    .reduce((s, x) => s + x.eur, 0);
+  const cardPrelievi = S.exchanges.filter((x) => x.from === "carta").reduce((s, x) => s + x.eur, 0);
   const card: CardCalc = {
     on: cardOn,
     bonifici,
