@@ -641,6 +641,8 @@ function CambioContanti({ S, setS, readOnly }: Props) {
   const [outTxt, setOutTxt] = useState("");
   const ecb = useEcbRate(foreign);
   if (!foreign && !cardOn) return null;
+  // Sezione facoltativa: compare solo se attivata nelle impostazioni o se ci sono già movimenti
+  if (!S.settings?.exchanges && S.exchanges.length === 0) return null;
   if (readOnly && S.exchanges.length === 0) return null;
 
   const from = cardOn && (src === "carta" || !foreign) ? "carta" : "cassa";
@@ -819,6 +821,30 @@ export function ValutaViaggio({ S, setS }: Props) {
           ? "I bonifici formano il saldo della carta cassa comune: puoi pagare spese e rimborsi con la carta e prelevare contanti."
           : 'I bonifici arrivano al Doc e contano come suo rimborso. Scegli "Sulla carta cassa" se usi una carta dedicata alla cassa comune.'}
       </Empty>
+      {(S.settings?.foreign || S.settings?.card) && (
+        <>
+          <h2 className="mb-1.5 mt-2 text-xs font-medium uppercase tracking-[0.12em] text-heading">
+            Cambio / prelievo contanti
+          </h2>
+          <Segmented
+            value={S.settings?.exchanges ? "si" : "no"}
+            onChange={(v) =>
+              setS((s) => {
+                const { exchanges: _e, ...rest } = s.settings ?? {};
+                return { ...s, settings: v === "si" ? { ...rest, exchanges: true } : rest };
+              })
+            }
+            options={[
+              { value: "no", label: "Non mi serve" },
+              { value: "si", label: "Mostra" },
+            ]}
+          />
+          <Empty>
+            Serve solo se cambi euro in valuta o prelevi contanti al bancomat con la carta durante
+            il viaggio. Compare nella scheda Versamenti.
+          </Empty>
+        </>
+      )}
     </Card>
   );
 }
