@@ -51,7 +51,32 @@ export function Envelope({ c }: { c: Calc }) {
         <Row label="Versamenti in contanti" value={eur(c.cashIn)} />
         <Row label="Spese pagate dalla cassa" value={"−" + eur(c.speseCassa)} />
         <Row label="Rimborsi in contanti erogati" value={"−" + eur(c.prelievi)} />
-        <Row label="Bonifici ricevuti dal Doc (fuori busta)" value={eur(c.bonifici)} />
+        {!c.card.on && (
+          <Row label="Bonifici ricevuti dal Doc (fuori busta)" value={eur(c.bonifici)} />
+        )}
+        {c.card.on && (
+          <div className="mt-3 border-t border-white/20 pt-3">
+            <div className="text-[11px] uppercase tracking-[0.18em] text-envelope-muted">
+              Carta cassa comune
+            </div>
+            <div
+              className={cn(
+                "my-1 mb-2 font-mono tabular text-[28px] font-bold",
+                c.card.saldo < -0.005 && "text-negative",
+              )}
+            >
+              {eur(c.card.saldo)}
+            </div>
+            <Row label="Bonifici ricevuti" value={eur(c.card.bonifici)} />
+            <Row label="Spese pagate con la carta" value={"\u2212" + eur(c.card.spese)} />
+            {c.card.prelievi > 0.005 && (
+              <Row label="Prelievi in contanti" value={"\u2212" + eur(c.card.prelievi)} />
+            )}
+            {c.card.rimborsi > 0.005 && (
+              <Row label="Rimborsi dalla carta" value={"\u2212" + eur(c.card.rimborsi)} />
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

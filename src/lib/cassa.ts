@@ -21,8 +21,17 @@ export type Expense = {
   payerId: string | null;
   excluded: string[];
   date: string;
+  /** "carta": pagata con la carta cassa comune (payerId null). */
+  via?: "carta";
 } & Money;
-export type Withdrawal = { id: string; pid: string; amount: number; date: string } & Money;
+/** Rimborso a una persona: in contanti dalla busta, oppure dalla carta cassa comune. */
+export type Withdrawal = {
+  id: string;
+  pid: string;
+  amount: number;
+  date: string;
+  via?: "carta";
+} & Money;
 export type Transfer = {
   id: string;
   fromId: string;
@@ -30,10 +39,21 @@ export type Transfer = {
   amount: number;
   date: string;
 } & Money;
-/** Contanti della cassa cambiati: `eur` euro diventano `amount` in valuta `cur`. */
-export type Exchange = { id: string; eur: number; amount: number; cur: string; date: string };
+/**
+ * Contanti che entrano in busta: `eur` euro diventano `amount` in valuta `cur`.
+ * Senza `from` sono euro della busta cambiati; con from "carta" è un prelievo con la carta cassa comune.
+ */
+export type Exchange = {
+  id: string;
+  eur: number;
+  amount: number;
+  cur: string;
+  date: string;
+  from?: "carta";
+};
 
-export type Settings = { foreign?: string };
+/** `card`: i bonifici vanno sulla carta cassa comune (non sul conto personale del Doc). */
+export type Settings = { foreign?: string; card?: boolean };
 
 export type State = {
   participants: Participant[];
@@ -113,6 +133,15 @@ export type PerPerson = Participant & {
 
 export type CashLine = { cur: string; amount: number; eurEq: number };
 
+export type CardCalc = {
+  on: boolean;
+  bonifici: number;
+  spese: number;
+  rimborsi: number;
+  prelievi: number;
+  saldo: number;
+};
+
 export type Calc = {
   cashIn: number;
   bonifici: number;
@@ -121,17 +150,26 @@ export type Calc = {
   inCassa: number;
   /** Contanti in busta per valuta (euro per primi). */
   cash: CashLine[];
+  /** Carta cassa comune (se attiva). */
+  card: CardCalc;
   per: PerPerson[];
 };
+
+export const isCard = (S: State) => Boolean(S.settings?.card);
 
 export function calc(S: State): Calc {
   const sum = <T extends { amount: number } & Money>(list: T[]) =>
     list.reduce((s, m) => s + toEur(m), 0);
+  const cardOn = isCard(S);
   const contanti = S.deposits.filter((d) => d.type === "contanti");
   const cashIn = sum(contanti);
   const bonifici = sum(S.deposits.filter((d) => d.type === "bonifico"));
-  const speseCassa = sum(S.expenses.filter((e) => !e.payerId));
-  const prelievi = sum(S.withdrawals);
+  const cashExp = S.expenses.filter((e) => !e.payerId && e.via !== "carta");
+  const cardExp = S.expenses.filter((e) => !e.payerId && e.via === "carta");
+  const cashW = S.withdrawals.filter((w) => w.via !== "carta");
+  const cardW = S.withdrawals.filter((w) => w.via === "carta");
+  const speseCassa = sum(cashExp);
+  const prelievi = sum(cashW);
 
   // Contanti in busta, valuta per valuta
   const byCur = new Map<string, number>([["EUR", 0]]);
@@ -140,10 +178,10 @@ export function calc(S: State): Calc {
     byCur.set(c, (byCur.get(c) ?? 0) + n);
   };
   for (const d of contanti) add(d.cur, d.amount);
-  for (const e of S.expenses) if (!e.payerId) add(e.cur, -e.amount);
-  for (const w of S.withdrawals) add(w.cur, -w.amount);
+  for (const e of cashExp) add(e.cur, -e.amount);
+  for (const w of cashW) add(w.cur, -w.amount);
   for (const x of S.exchanges) {
-    add("EUR", -x.eur);
+    if (x.from !== "carta") add("EUR", -x.eur);
     add(x.cur, x.amount);
   }
   const cash: CashLine[] = [...byCur.entries()]
@@ -153,6 +191,18 @@ export function calc(S: State): Calc {
       return { cur, amount, eurEq: r ? amount / r : 0 };
     });
   const inCassa = cash.reduce((s, c) => s + c.eurEq, 0);
+
+  const cardPrelievi = S.exchanges
+    .filter((x) => x.from === "carta")
+    .reduce((s, x) => s + x.eur, 0);
+  const card: CardCalc = {
+    on: cardOn,
+    bonifici,
+    spese: sum(cardExp),
+    rimborsi: sum(cardW),
+    prelievi: cardPrelievi,
+    saldo: bonifici - sum(cardExp) - sum(cardW) - cardPrelievi,
+  };
 
   const n = S.participants.length;
   const per = S.participants.map((p) => {
@@ -166,7 +216,7 @@ export function calc(S: State): Calc {
     const ricevuto =
       sum(S.withdrawals.filter((w) => w.pid === p.id)) +
       sum(S.transfers.filter((t) => t.toId === p.id)) +
-      (p.doc ? bonifici : 0);
+      (p.doc && !cardOn ? bonifici : 0);
     const dato = sum(S.transfers.filter((t) => t.fromId === p.id));
     return {
       ...p,
@@ -179,7 +229,7 @@ export function calc(S: State): Calc {
     };
   });
 
-  return { cashIn, bonifici, speseCassa, prelievi, inCassa, cash, per };
+  return { cashIn, bonifici, speseCassa, prelievi, inCassa, cash, card, per };
 }
 
 export function loadState(): State {
@@ -233,7 +283,11 @@ export function movimentiCsv(S: State): string {
         date: e.date,
         tipo: "Spesa",
         desc: e.desc + (esclusi ? " (esclusi: " + esclusi + ")" : ""),
-        da: e.payerId ? name(e.payerId) + " (anticipata)" : "Cassa",
+        da: e.payerId
+          ? name(e.payerId) + " (anticipata)"
+          : e.via === "carta"
+            ? "Carta cassa comune"
+            : "Cassa contanti",
         a: "",
         eur: toEur(e),
         orig: orig(e),
@@ -242,8 +296,8 @@ export function movimentiCsv(S: State): string {
     ...S.withdrawals.map((w) => ({
       date: w.date,
       tipo: "Rimborso",
-      desc: "Dalla cassa",
-      da: "Cassa",
+      desc: w.via === "carta" ? "Dalla carta cassa comune" : "Dalla cassa (contanti)",
+      da: w.via === "carta" ? "Carta cassa comune" : "Cassa contanti",
       a: name(w.pid),
       eur: toEur(w),
       orig: orig(w),
@@ -259,12 +313,15 @@ export function movimentiCsv(S: State): string {
     })),
     ...S.exchanges.map((x) => ({
       date: x.date,
-      tipo: "Cambio valuta",
-      desc: "Contanti cambiati in " + x.cur,
-      da: "Cassa",
-      a: "Cassa",
+      tipo: x.from === "carta" ? "Prelievo con carta" : "Cambio valuta",
+      desc: x.from === "carta" ? "Prelievo in " + x.cur : "Contanti cambiati in " + x.cur,
+      da: x.from === "carta" ? "Carta cassa comune" : "Cassa contanti",
+      a: "Cassa contanti",
       eur: x.eur,
-      orig: n(x.amount) + " " + x.cur + " (cambio " + fmtRate(x.amount / x.eur) + ")",
+      orig:
+        x.cur === "EUR"
+          ? ""
+          : n(x.amount) + " " + x.cur + " (cambio " + fmtRate(x.amount / x.eur) + ")",
     })),
   ].sort((a, b) => a.date.localeCompare(b.date));
 
@@ -289,6 +346,15 @@ export function movimentiCsv(S: State): string {
       ]),
     );
   lines.push(row(["In cassa totale (≈ EUR)", n(C.inCassa)]));
+  if (C.card.on) {
+    lines.push("");
+    lines.push(row(["CARTA CASSA COMUNE (EUR)"]));
+    lines.push(row(["Bonifici ricevuti", n(C.card.bonifici)]));
+    lines.push(row(["Spese pagate con la carta", n(C.card.spese)]));
+    lines.push(row(["Rimborsi dalla carta", n(C.card.rimborsi)]));
+    lines.push(row(["Prelievi in contanti", n(C.card.prelievi)]));
+    lines.push(row(["Saldo carta", n(C.card.saldo)]));
+  }
 
   lines.push("");
   lines.push(row(["SALDI PER PERSONA (EUR)"]));

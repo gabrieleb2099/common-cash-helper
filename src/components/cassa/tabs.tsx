@@ -40,6 +40,9 @@ type Props = {
   readOnly?: boolean | undefined;
 };
 
+/** Valore speciale del menu "chi ha pagato": carta cassa comune. */
+const CARTA = "__carta";
+
 const pname = (S: State, id: string | null) => S.participants.find((p) => p.id === id)?.name ?? "?";
 
 /** Nome di un partecipante: in grassetto se è il Doc. */
@@ -96,7 +99,8 @@ export function TabCassa({ C }: { C: Calc }) {
       {C.per.length > 0 && (
         <Empty>
           Saldo positivo: la cassa gli deve soldi. Negativo: deve versare.
-          {!C.per.some((p) => p.doc) &&
+          {!C.card.on &&
+            !C.per.some((p) => p.doc) &&
             " Segna chi è il Doc nella scheda Persone, così i bonifici contano come suo rimborso."}
         </Empty>
       )}
@@ -138,7 +142,10 @@ export function TabVersamenti({ S, setS, readOnly }: Props) {
             onChange={(v) => setTipo(v as "contanti" | "bonifico")}
             options={[
               { value: "contanti", label: "Contanti" },
-              { value: "bonifico", label: "Bonifico al Doc" },
+              {
+                value: "bonifico",
+                label: S.settings?.card ? "Bonifico sulla carta" : "Bonifico al Doc",
+              },
             ]}
           />
           {m.node}
@@ -176,6 +183,7 @@ export function TabSpese({ S, setS, readOnly }: Props) {
   const [payer, setPayer] = useState("");
   const [excl, setExcl] = useState<string[]>([]);
   const m = useMoneyInput(S, { fromCash: !payer });
+  const cardOn = Boolean(S.settings?.card);
 
   const add = () => {
     const v = m.value();
@@ -186,7 +194,8 @@ export function TabSpese({ S, setS, readOnly }: Props) {
         {
           id: uid(),
           desc: desc.trim(),
-          payerId: payer || null,
+          payerId: payer && payer !== CARTA ? payer : null,
+          ...(payer === CARTA ? { via: "carta" as const } : {}),
           excluded: [...excl],
           date: today(),
           ...v,
@@ -211,6 +220,9 @@ export function TabSpese({ S, setS, readOnly }: Props) {
           />
           <Select value={payer} onChange={(e) => setPayer(e.target.value)}>
             <option value="">Pagata con i contanti della cassa</option>
+            {(cardOn || payer === CARTA) && (
+              <option value={CARTA}>Pagata con la carta cassa comune</option>
+            )}
             {S.participants.map((p) => (
               <option key={p.id} value={p.id}>
                 Anticipata da {p.name} (carta o soldi suoi)
@@ -266,6 +278,8 @@ export function TabSpese({ S, setS, readOnly }: Props) {
                       <>
                         anticipo di <PName S={S} id={e.payerId} />
                       </>
+                    ) : e.via === "carta" ? (
+                      "carta cassa comune"
                     ) : (
                       "contanti cassa"
                     )}
@@ -284,6 +298,7 @@ export function TabSpese({ S, setS, readOnly }: Props) {
                 }
               />
               {e.payerId && <Chip variant="pay">p</Chip>}
+              {e.via === "carta" && <Chip variant="bank">carta</Chip>}
               <Amt m={e} />
               {!readOnly && (
                 <DeleteButton
@@ -302,7 +317,8 @@ export function TabSpese({ S, setS, readOnly }: Props) {
 
 /* ---------- Rimborsi ---------- */
 export function TabRimborsi({ S, setS, readOnly }: Props) {
-  const [mode, setMode] = useState<"busta" | "diretto">("busta");
+  const [mode, setMode] = useState<"busta" | "carta" | "diretto">("busta");
+  const cardOn = Boolean(S.settings?.card);
   const [pid, setPid] = useState("");
   const [to, setTo] = useState("");
   const m = useMoneyInput(S, { fromCash: mode === "busta" });
@@ -310,10 +326,19 @@ export function TabRimborsi({ S, setS, readOnly }: Props) {
   const add = () => {
     const v = m.value();
     if (!pid || !v) return;
-    if (mode === "busta") {
+    if (mode === "busta" || mode === "carta") {
       setS((s) => ({
         ...s,
-        withdrawals: [{ id: uid(), pid, date: today(), ...v }, ...s.withdrawals],
+        withdrawals: [
+          {
+            id: uid(),
+            pid,
+            date: today(),
+            ...v,
+            ...(mode === "carta" ? { via: "carta" as const } : {}),
+          },
+          ...s.withdrawals,
+        ],
       }));
     } else {
       if (!to || to === pid) return;
@@ -335,14 +360,15 @@ export function TabRimborsi({ S, setS, readOnly }: Props) {
         <Card title="Nuovo rimborso">
           <Segmented
             value={mode}
-            onChange={(v) => setMode(v as "busta" | "diretto")}
+            onChange={(v) => setMode(v as "busta" | "carta" | "diretto")}
             options={[
               { value: "busta", label: "Dalla cassa" },
+              ...(cardOn ? [{ value: "carta", label: "Dalla carta" }] : []),
               { value: "diretto", label: "Tra partecipanti" },
             ]}
           />
           <Select value={pid} onChange={(e) => setPid(e.target.value)}>
-            <option value="">{mode === "busta" ? "A chi…" : "Chi paga…"}</option>
+            <option value="">{mode === "diretto" ? "Chi paga…" : "A chi…"}</option>
             {S.participants.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -365,8 +391,12 @@ export function TabRimborsi({ S, setS, readOnly }: Props) {
           <ActionButton onClick={add}>Registra rimborso</ActionButton>
           <Empty>
             {mode === "busta"
-              ? "Solo contanti presi fisicamente dalla cassa. I bonifici ricevuti dal Doc contano già da soli come suo rimborso."
-              : "Passaggio diretto di soldi tra due persone, senza toccare la cassa: chi paga scala il suo debito, chi riceve scala il suo credito."}
+              ? cardOn
+                ? "Solo contanti presi fisicamente dalla busta."
+                : "Solo contanti presi fisicamente dalla cassa. I bonifici ricevuti dal Doc contano già da soli come suo rimborso."
+              : mode === "carta"
+                ? "Soldi restituiti a una persona dal conto della carta cassa comune (es. bonifico di restituzione a fine viaggio)."
+                : "Passaggio diretto di soldi tra due persone, senza toccare la cassa: chi paga scala il suo debito, chi riceve scala il suo credito."}
           </Empty>
         </Card>
       )}
@@ -374,7 +404,10 @@ export function TabRimborsi({ S, setS, readOnly }: Props) {
         {empty && <Empty>Nessun rimborso erogato.</Empty>}
         {S.withdrawals.map((w) => (
           <ListRow key={w.id}>
-            <Who name={<PName S={S} id={w.pid} />} sub={dshort(w.date) + " · dalla cassa"} />
+            <Who
+              name={<PName S={S} id={w.pid} />}
+              sub={dshort(w.date) + (w.via === "carta" ? " · dalla carta" : " · dalla cassa")}
+            />
             <Amt m={w} />
             {!readOnly && (
               <DeleteButton
@@ -598,46 +631,90 @@ export function TabPersone({
   );
 }
 
-/* ---------- Cambio contanti (€ della cassa → valuta estera) ---------- */
+/* ---------- Cambio contanti / prelievo con la carta ---------- */
 function CambioContanti({ S, setS, readOnly }: Props) {
   const foreign = S.settings?.foreign;
+  const cardOn = Boolean(S.settings?.card);
+  const [src, setSrc] = useState<"cassa" | "carta">("cassa");
+  const [cur, setCur] = useState<string>(foreign ?? "EUR");
   const [eurTxt, setEurTxt] = useState("");
   const [outTxt, setOutTxt] = useState("");
   const ecb = useEcbRate(foreign);
-  if (!foreign) return null;
-  const list = S.exchanges.filter((x) => x.cur === foreign);
-  if (readOnly && list.length === 0) return null;
+  if (!foreign && !cardOn) return null;
+  if (readOnly && S.exchanges.length === 0) return null;
 
+  const from = cardOn && (src === "carta" || !foreign) ? "carta" : "cassa";
+  const outCur =
+    from === "cassa" ? (foreign ?? "EUR") : foreign && cur === foreign ? foreign : "EUR";
   const e = num(eurTxt);
-  const o = num(outTxt);
+  const o = outCur === "EUR" ? e : num(outTxt);
   const add = () => {
     if (!e || !o) return;
     setS((s) => ({
       ...s,
-      exchanges: [{ id: uid(), eur: e, amount: o, cur: foreign, date: today() }, ...s.exchanges],
+      exchanges: [
+        {
+          id: uid(),
+          eur: e,
+          amount: o,
+          cur: outCur,
+          date: today(),
+          ...(from === "carta" ? { from: "carta" as const } : {}),
+        },
+        ...s.exchanges,
+      ],
     }));
     setEurTxt("");
     setOutTxt("");
   };
-  const sym = curSymbol(foreign);
+  const sym = curSymbol(outCur);
+  const title = !foreign
+    ? "Prelievo con la carta"
+    : cardOn
+      ? "Cambio / prelievo contanti"
+      : "Cambio contanti € → " + curSymbol(foreign);
 
   return (
-    <Card title={"Cambio contanti € → " + sym}>
+    <Card title={title}>
       {!readOnly && (
         <>
+          {cardOn && foreign && (
+            <Segmented
+              value={src}
+              onChange={(v) => setSrc(v as "cassa" | "carta")}
+              options={[
+                { value: "cassa", label: "Cambio € della busta" },
+                { value: "carta", label: "Prelievo con la carta" },
+              ]}
+            />
+          )}
+          {from === "carta" && foreign && (
+            <Segmented
+              value={cur}
+              onChange={setCur}
+              options={[
+                { value: foreign, label: "Prelevati in " + curSymbol(foreign) },
+                { value: "EUR", label: "Prelevati in €" },
+              ]}
+            />
+          )}
           <Field
             inputMode="decimal"
-            placeholder="Euro presi dalla cassa (€)"
+            placeholder={
+              from === "carta" ? "Addebitati sulla carta (€)" : "Euro presi dalla busta (€)"
+            }
             value={eurTxt}
             onChange={(ev) => setEurTxt(ev.target.value)}
           />
-          <Field
-            inputMode="decimal"
-            placeholder={"Ricevuti in " + foreign + " (" + sym + ")"}
-            value={outTxt}
-            onChange={(ev) => setOutTxt(ev.target.value)}
-          />
-          {e > 0 && o > 0 && (
+          {outCur !== "EUR" && (
+            <Field
+              inputMode="decimal"
+              placeholder={"Ricevuti in " + outCur + " (" + sym + ")"}
+              value={outTxt}
+              onChange={(ev) => setOutTxt(ev.target.value)}
+            />
+          )}
+          {outCur !== "EUR" && e > 0 && o > 0 && (
             <p className="mb-2 px-1 text-[12.5px] text-muted-foreground">
               Cambio ottenuto: 1 € = <b>{fmtRate(o / e)}</b> {sym}
               {ecb &&
@@ -650,18 +727,29 @@ function CambioContanti({ S, setS, readOnly }: Props) {
                   "%)"}
             </p>
           )}
-          <ActionButton onClick={add}>Registra cambio</ActionButton>
+          <ActionButton onClick={add}>
+            {from === "carta" ? "Registra prelievo" : "Registra cambio"}
+          </ActionButton>
           <Empty>
-            Quando cambi i contanti della cassa (banca, aeroporto, bancomat). Le spese in {sym}{" "}
-            pagate con la cassa useranno questo cambio, così le commissioni si dividono tra tutti.
+            {from === "carta"
+              ? "Contanti prelevati al bancomat con la carta cassa comune: escono dalla carta ed entrano nella busta."
+              : "Quando cambi i contanti della cassa (banca, aeroporto). Le spese in " +
+                sym +
+                " pagate con la busta useranno questo cambio, così le commissioni si dividono tra tutti."}
           </Empty>
         </>
       )}
-      {list.map((x) => (
+      {S.exchanges.map((x) => (
         <ListRow key={x.id}>
           <Who
             name={eur(x.eur) + " → " + money(x.amount, x.cur)}
-            sub={dshort(x.date) + " · 1 € = " + fmtRate(x.amount / x.eur) + " " + sym}
+            sub={
+              dshort(x.date) +
+              (x.from === "carta" ? " · prelievo con carta" : " · cambio dalla busta") +
+              (x.cur !== "EUR"
+                ? " · 1 € = " + fmtRate(x.amount / x.eur) + " " + curSymbol(x.cur)
+                : "")
+            }
           />
           {!readOnly && (
             <DeleteButton
@@ -681,7 +769,10 @@ export function ValutaViaggio({ S, setS }: Props) {
   const foreign = S.settings?.foreign ?? "";
   const ecb = useEcbRate(foreign || undefined);
   return (
-    <Card title="Valuta del viaggio">
+    <Card title="Impostazioni del viaggio">
+      <h2 className="mb-1.5 text-xs font-medium uppercase tracking-[0.12em] text-heading">
+        Valuta
+      </h2>
       <Select
         value={foreign}
         onChange={(e) => {
@@ -706,6 +797,27 @@ export function ValutaViaggio({ S, setS }: Props) {
             (ecb ? " (oggi 1 € = " + fmtRate(ecb.rate) + " " + curSymbol(foreign) + ")" : "") +
             ". I saldi restano in euro: ogni movimento salva il suo cambio."
           : "Se andate all'estero scegli la valuta: potrai inserire le spese in quella valuta e l'app le converte in euro."}
+      </Empty>
+      <h2 className="mb-1.5 mt-2 text-xs font-medium uppercase tracking-[0.12em] text-heading">
+        Bonifici dei partecipanti
+      </h2>
+      <Segmented
+        value={S.settings?.card ? "carta" : "doc"}
+        onChange={(v) =>
+          setS((s) => {
+            const { card: _c, ...rest } = s.settings ?? {};
+            return { ...s, settings: v === "carta" ? { ...rest, card: true } : rest };
+          })
+        }
+        options={[
+          { value: "doc", label: "Al conto del Doc" },
+          { value: "carta", label: "Sulla carta cassa" },
+        ]}
+      />
+      <Empty>
+        {S.settings?.card
+          ? "I bonifici formano il saldo della carta cassa comune: puoi pagare spese e rimborsi con la carta e prelevare contanti."
+          : 'I bonifici arrivano al Doc e contano come suo rimborso. Scegli "Sulla carta cassa" se usi una carta dedicata alla cassa comune.'}
       </Empty>
     </Card>
   );
