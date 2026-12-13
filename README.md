@@ -1,14 +1,16 @@
-# Welcome to your Lovable project
+# Trip Cost Splitter
+
+Allora, io ho costruito una sorta di app, eh, che puoi vedere dal file HTML che ti ho inviato. Vorrei però farla diventare una app vera e propria. Eeeh, quindi uguale, poi la vorrei modificare, però vorrei partire da questaaa, mh, file che è, eh, un file di cassa comune che serve per calcolare la cassa comune nei viaggi, eh, che deriva da un foglio Excel con delle varie, mh, eh, delle varie opzioni
 
 This project was built with [Lovable](https://lovable.dev).
 
 ## Build with Lovable
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
+Continue developing this project in the [Lovable editor](https://lovable.dev/projects/4acb3664-b34f-40ed-9a32-fc5da409de79).
 
 - **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+- **Stay in sync**: every change made in Lovable is committed straight to this repository.
+- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
 
 ## Development
 
@@ -20,10 +22,3 @@ cd <repository-name>
 npm i
 npm run dev
 ```
-
-## Built with
-
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
