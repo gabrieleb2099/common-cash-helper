@@ -1,0 +1,22 @@
+# Tiene sveglio il database Supabase (piano gratuito: va in pausa dopo 7 giorni senza attività).
+# Ogni giorno fa una piccola richiesta di sola lettura che non tocca nessun dato.
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping database
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" \
+            -X POST "https://esrphkbcufqypeixtstd.supabase.co/rest/v1/rpc/invite_preview" \
+            -H "apikey: sb_publishable_-qOTjLJhU3RzdZnPN3hOzg_4sJsAzjJ" \
+            -H "Content-Type: application/json" \
+            -d '{"p_invite":"keepalive"}')
+          echo "Risposta: $code"
+          test "$code" = "200" || test "$code" = "204"
